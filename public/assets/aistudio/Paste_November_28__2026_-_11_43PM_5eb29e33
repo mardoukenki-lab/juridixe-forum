@@ -1,0 +1,738 @@
+diff -ruN -x node_modules -x dist -x data -x bun.lock jx2_before/src/App.tsx jx2/src/App.tsx
+--- jx2_before/src/App.tsx	2026-11-28 23:38:43.080584856 +0000
++++ jx2/src/App.tsx	2026-11-28 23:39:51.418557372 +0000
+@@ -11,6 +11,7 @@
+ import { LawyerDashboardPage } from './pages/LawyerDashboardPage.tsx';
+ import { LawyerOnboardingPage } from './pages/LawyerOnboardingPage.tsx';
+ import { LawyerProfilePage } from './pages/LawyerProfilePage.tsx';
++import { LegalPage } from './pages/LegalPage.tsx';
+ import type { AppRoute } from './types/juridixe.ts';
+ 
+ function AppContent() {
+@@ -48,6 +49,8 @@
+         return <LawyerOnboardingPage navigate={navigate} />;
+       case 'auth':
+         return <AuthPage initialMode={route.initialMode} navigate={navigate} />;
++      case 'legal':
++        return <LegalPage doc={route.doc} navigate={navigate} />;
+       case 'dashboard':
+         if (!user) {
+           return <AuthPage initialMode="login" navigate={navigate} />;
+diff -ruN -x node_modules -x dist -x data -x bun.lock jx2_before/src/components/Footer.tsx jx2/src/components/Footer.tsx
+--- jx2_before/src/components/Footer.tsx	2026-11-28 23:38:43.077665517 +0000
++++ jx2/src/components/Footer.tsx	2026-11-28 23:39:51.418753906 +0000
+@@ -50,7 +50,17 @@
+       <div className="border-t border-outline-variant">
+         <div className="max-w-7xl mx-auto px-4 sm:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-on-surface-variant">
+           <span>© 2026 Juridixe · Tous droits réservés</span>
+-          <span>Barreau de Côte d’Ivoire · Espace UEMOA</span>
++          <nav className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Informations légales">
++            <button type="button" onClick={() => navigate({ page: 'legal', doc: 'terms' })} className="hover:text-primary cursor-pointer">
++              Conditions d’utilisation
++            </button>
++            <button type="button" onClick={() => navigate({ page: 'legal', doc: 'privacy' })} className="hover:text-primary cursor-pointer">
++              Confidentialité
++            </button>
++            <button type="button" onClick={() => navigate({ page: 'legal', doc: 'notice' })} className="hover:text-primary cursor-pointer">
++              Mentions légales
++            </button>
++          </nav>
+         </div>
+       </div>
+     </footer>
+diff -ruN -x node_modules -x dist -x data -x bun.lock jx2_before/src/pages/AuthPage.tsx jx2/src/pages/AuthPage.tsx
+--- jx2_before/src/pages/AuthPage.tsx	2026-11-28 23:38:43.080440169 +0000
++++ jx2/src/pages/AuthPage.tsx	2026-11-28 23:39:51.419635900 +0000
+@@ -28,6 +28,7 @@
+   const [regPassword, setRegPassword] = useState('');
+   const [regCity, setRegCity] = useState<string>(IVORIAN_CITIES[0]);
+   const [regPhone, setRegPhone] = useState('');
++  const [regAccept, setRegAccept] = useState(false);
+   const [showRegPassword, setShowRegPassword] = useState(false);
+ 
+   // Admin Claim fields
+@@ -88,6 +89,7 @@
+           password: regPassword,
+           city: regCity,
+           phone: regPhone.trim() || undefined,
++          acceptTerms: regAccept,
+         }),
+       });
+       await setSession(res.token, res.user);
+@@ -123,6 +125,10 @@
+   }
+ 
+   async function handleGoogleAuth() {
++    if (mode === 'register' && !regAccept) {
++      setError('Veuillez accepter les conditions d’utilisation et la politique de confidentialité.');
++      return;
++    }
+     setGoogleSubmitting(true);
+     setError(null);
+     try {
+@@ -132,6 +138,7 @@
+         body: JSON.stringify({
+           idToken,
+           city: mode === 'register' ? regCity : undefined,
++          acceptTerms: mode === 'register' ? regAccept : undefined,
+         }),
+       });
+       await setSession(res.token, res.user);
+@@ -381,6 +388,27 @@
+                 </div>
+               </label>
+ 
++              <label className="flex items-start gap-2 cursor-pointer">
++                <input
++                  type="checkbox"
++                  checked={regAccept}
++                  onChange={(e) => setRegAccept(e.target.checked)}
++                  required
++                  className="mt-0.5 rounded-sm border-outline-variant text-primary"
++                />
++                <span className="text-xs text-on-surface-variant leading-relaxed">
++                  J’ai lu et j’accepte les{' '}
++                  <button type="button" onClick={() => navigate({ page: 'legal', doc: 'terms' })} className="text-primary underline cursor-pointer">
++                    conditions d’utilisation
++                  </button>{' '}
++                  et la{' '}
++                  <button type="button" onClick={() => navigate({ page: 'legal', doc: 'privacy' })} className="text-primary underline cursor-pointer">
++                    politique de confidentialité
++                  </button>
++                  .
++                </span>
++              </label>
++
+               <button
+                 type="submit"
+                 disabled={submitting || googleSubmitting}
+diff -ruN -x node_modules -x dist -x data -x bun.lock jx2_before/src/pages/ForumPage.tsx jx2/src/pages/ForumPage.tsx
+--- jx2_before/src/pages/ForumPage.tsx	2026-11-28 23:38:43.080412669 +0000
++++ jx2/src/pages/ForumPage.tsx	2026-11-28 23:40:12.251810764 +0000
+@@ -35,6 +35,11 @@
+   const [replyContent, setReplyContent] = useState('');
+   const [replyError, setReplyError] = useState<string | null>(null);
+ 
++  // Signalement / suppression
++  const [reportingId, setReportingId] = useState<string | null>(null);
++  const [reportReason, setReportReason] = useState('donnees_personnelles');
++  const [actionMessage, setActionMessage] = useState<string | null>(null);
++
+   async function fetchQuestions() {
+     setLoading(true);
+     try {
+@@ -89,6 +94,33 @@
+     }
+   }
+ 
++  async function handleReport(questionId: string) {
++    setActionMessage(null);
++    try {
++      await apiRequest(`/api/questions/${questionId}/report`, {
++        method: 'POST',
++        body: JSON.stringify({ reason: reportReason }),
++      });
++      setReportingId(null);
++      setActionMessage('Merci, votre signalement a été transmis à l’équipe de modération.');
++    } catch (err) {
++      setActionMessage(err instanceof Error ? err.message : 'Impossible d’envoyer le signalement.');
++    }
++  }
++
++  async function handleDeleteQuestion(questionId: string, asAdmin: boolean) {
++    if (!window.confirm('Supprimer définitivement cette question et ses réponses ?')) return;
++    setActionMessage(null);
++    try {
++      await apiRequest(asAdmin ? `/api/admin/questions/${questionId}` : `/api/questions/${questionId}`, {
++        method: 'DELETE',
++      });
++      await fetchQuestions();
++    } catch (err) {
++      setActionMessage(err instanceof Error ? err.message : 'Suppression impossible.');
++    }
++  }
++
+   async function handleSubmitReply(e: React.FormEvent, questionId: string) {
+     e.preventDefault();
+     setReplyError(null);
+@@ -185,6 +217,12 @@
+               <span className="font-label text-xs text-on-surface-variant">Triées par date</span>
+             </div>
+ 
++            {actionMessage && (
++              <p role="status" className="text-xs p-3 rounded border border-outline-variant bg-surface-container-low text-on-surface">
++                {actionMessage}
++              </p>
++            )}
++
+             {!loading && questions.length === 0 ? (
+               <div className="bg-surface-container-lowest border border-outline-variant rounded p-8 text-center flex flex-col gap-2">
+                 <h2 className="text-base font-semibold text-on-surface">
+@@ -309,6 +347,74 @@
+                       )}
+                     </div>
+                   )}
++                  {/* Actions : signaler / supprimer */}
++                  {user && (
++                    <div className="pt-2 border-t border-outline-variant flex flex-wrap items-center gap-3 text-xs">
++                      {user.role === 'admin' && typeof q.reportsCount === 'number' && q.reportsCount > 0 && (
++                        <span className="font-semibold text-error">
++                          {q.reportsCount} signalement{q.reportsCount > 1 ? 's' : ''}
++                        </span>
++                      )}
++                      {q.isOwner ? (
++                        <button
++                          type="button"
++                          onClick={() => handleDeleteQuestion(q.id, false)}
++                          className="text-error hover:underline cursor-pointer"
++                        >
++                          Supprimer ma question
++                        </button>
++                      ) : (
++                        <>
++                          {reportingId === q.id ? (
++                            <span className="inline-flex flex-wrap items-center gap-2">
++                              <select
++                                value={reportReason}
++                                onChange={(e) => setReportReason(e.target.value)}
++                                className="px-2 py-1 rounded bg-surface border border-outline-variant"
++                              >
++                                <option value="donnees_personnelles">Données personnelles</option>
++                                <option value="contenu_illicite">Contenu illicite</option>
++                                <option value="diffamation">Propos diffamatoires</option>
++                                <option value="spam">Publicité / spam</option>
++                                <option value="autre">Autre</option>
++                              </select>
++                              <button
++                                type="button"
++                                onClick={() => handleReport(q.id)}
++                                className="px-2 py-1 rounded bg-primary text-on-primary font-semibold cursor-pointer"
++                              >
++                                Envoyer
++                              </button>
++                              <button
++                                type="button"
++                                onClick={() => setReportingId(null)}
++                                className="text-on-surface-variant hover:underline cursor-pointer"
++                              >
++                                Annuler
++                              </button>
++                            </span>
++                          ) : (
++                            <button
++                              type="button"
++                              onClick={() => setReportingId(q.id)}
++                              className="text-on-surface-variant hover:underline cursor-pointer"
++                            >
++                              Signaler
++                            </button>
++                          )}
++                          {user.role === 'admin' && (
++                            <button
++                              type="button"
++                              onClick={() => handleDeleteQuestion(q.id, true)}
++                              className="text-error hover:underline cursor-pointer"
++                            >
++                              Supprimer (modération)
++                            </button>
++                          )}
++                        </>
++                      )}
++                    </div>
++                  )}
+                 </article>
+               ))
+             )}
+@@ -331,6 +437,12 @@
+                 </p>
+               ) : (
+                 <form onSubmit={handleAskQuestion} className="flex flex-col gap-4">
++                  <p className="text-xs leading-relaxed p-3 rounded border border-outline-variant bg-surface-container-low text-on-surface-variant">
++                    <strong className="text-on-surface">Avant de publier :</strong> n’écrivez ni noms, ni téléphone, ni
++                    adresse, ni numéro de dossier. Une question publique est lisible par tout le monde ; « Masquer mon
++                    nom » ne cache pas ce que vous écrivez. Les réponses du forum sont des informations générales, pas
++                    un conseil juridique personnalisé. Vous pouvez supprimer votre question à tout moment.
++                  </p>
+                   <label className="flex flex-col gap-1">
+                     <span className="text-xs font-semibold text-on-surface">Domaine de droit</span>
+                     <select
+diff -ruN -x node_modules -x dist -x data -x bun.lock jx2_before/src/pages/LawyerOnboardingPage.tsx jx2/src/pages/LawyerOnboardingPage.tsx
+--- jx2_before/src/pages/LawyerOnboardingPage.tsx	2026-11-28 23:38:43.080427769 +0000
++++ jx2/src/pages/LawyerOnboardingPage.tsx	2026-11-28 23:39:51.420059080 +0000
+@@ -24,6 +24,7 @@
+   const [officeAddress, setOfficeAddress] = useState('');
+   const [barDocumentRef, setBarDocumentRef] = useState('');
+   const [bio, setBio] = useState('');
++  const [accept, setAccept] = useState(false);
+   const [submitting, setSubmitting] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+ 
+@@ -47,6 +48,7 @@
+           password,
+           city,
+           phone: phone.trim() || undefined,
++          acceptTerms: accept,
+           lawyerDetails: {
+             barNumber,
+             cabinetName,
+@@ -335,6 +337,20 @@
+                     />
+                   </label>
+ 
++                  <label className="flex items-start gap-2 cursor-pointer">
++                    <input
++                      type="checkbox"
++                      checked={accept}
++                      onChange={(e) => setAccept(e.target.checked)}
++                      required
++                      className="mt-0.5 rounded-sm border-outline-variant text-primary"
++                    />
++                    <span className="text-xs text-on-surface-variant leading-relaxed">
++                      J’ai lu et j’accepte les conditions d’utilisation et la politique de confidentialité (liens en
++                      bas de page). Je certifie que les informations et justificatifs fournis sont exacts.
++                    </span>
++                  </label>
++
+                   {error && <p className="text-xs text-error">{error}</p>}
+ 
+                   <button
+diff -ruN -x node_modules -x dist -x data -x bun.lock jx2_before/src/pages/LegalPage.tsx jx2/src/pages/LegalPage.tsx
+--- jx2_before/src/pages/LegalPage.tsx	1970-01-01 00:00:00.000000000 +0000
++++ jx2/src/pages/LegalPage.tsx	2026-11-28 23:39:51.403628609 +0000
+@@ -0,0 +1,188 @@
++import { ArrowLeft } from 'lucide-react';
++import type { AppRoute } from '../types/juridixe.ts';
++
++interface LegalPageProps {
++  doc: 'terms' | 'privacy' | 'notice';
++  navigate: (next: AppRoute) => void;
++}
++
++interface Section {
++  title: string;
++  paragraphs: string[];
++}
++
++interface LegalDoc {
++  title: string;
++  sections: Section[];
++}
++
++// Champs à compléter avant publication : repérés par « À COMPLÉTER ».
++const TODO = '[À COMPLÉTER]';
++
++const DOCS: Record<LegalPageProps['doc'], LegalDoc> = {
++  terms: {
++    title: 'Conditions générales d’utilisation',
++    sections: [
++      {
++        title: '1. Objet du service',
++        paragraphs: [
++          'Juridixe est une plateforme de mise en relation entre des justiciables (citoyens, entreprises) et des avocats déclarant être inscrits au Barreau de Côte d’Ivoire. Elle propose un annuaire d’avocats, un forum de questions juridiques, la prise de rendez-vous et un espace de suivi de dossiers.',
++          'Juridixe n’est pas un cabinet d’avocats et ne fournit pas elle-même de conseil juridique.',
++        ],
++      },
++      {
++        title: '2. Nature des réponses du forum',
++        paragraphs: [
++          'Les réponses publiées sur le forum sont fournies par des avocats à titre d’information générale. Elles ne constituent pas une consultation juridique personnalisée et ne créent pas, à elles seules, de relation avocat-client.',
++          'Pour une situation précise, prenez rendez-vous avec un avocat.',
++        ],
++      },
++      {
++        title: '3. Comptes et vérification des avocats',
++        paragraphs: [
++          'Vous vous engagez à fournir des informations exactes et à protéger vos identifiants. Les avocats sont soumis à une vérification de leurs justificatifs par l’équipe Juridixe avant de pouvoir répondre aux questions, être listés dans l’annuaire ou recevoir des rendez-vous.',
++          'Cette vérification porte sur les pièces fournies ; elle ne remplace pas les contrôles que vous pouvez effectuer auprès du Barreau.',
++        ],
++      },
++      {
++        title: '4. Règles d’usage du forum',
++        paragraphs: [
++          'Ne publiez pas d’informations permettant d’identifier une personne (noms, numéros de téléphone, adresses, numéros de pièces d’identité ou de dossiers judiciaires), ni de propos injurieux, diffamatoires, illicites ou publicitaires.',
++          'Une question publique est visible de tous les visiteurs. Une question « privée » n’est visible que de vous et des avocats vérifiés. Choisir « Masquer mon nom » cache votre nom, mais pas le contenu que vous écrivez.',
++          'Tout utilisateur connecté peut signaler un message. Juridixe peut supprimer tout contenu contraire aux présentes règles. Vous pouvez supprimer vos propres questions à tout moment.',
++        ],
++      },
++      {
++        title: '5. Responsabilité',
++        paragraphs: [
++          'Juridixe met en œuvre des moyens raisonnables pour assurer la disponibilité et la sécurité du service, sans garantie d’absence d’interruption. Les avocats sont seuls responsables de leurs réponses et de leurs prestations. Les honoraires sont convenus directement entre l’avocat et son client.',
++          `Limitations de responsabilité complémentaires : ${TODO} (à rédiger avec un conseil juridique).`,
++        ],
++      },
++      {
++        title: '6. Suspension et résiliation',
++        paragraphs: [
++          'Juridixe peut suspendre un compte en cas de violation des présentes conditions. Vous pouvez demander la suppression de votre compte via le contact indiqué dans la politique de confidentialité.',
++        ],
++      },
++      {
++        title: '7. Droit applicable',
++        paragraphs: [
++          `Les présentes conditions sont soumises au droit ivoirien. Juridiction compétente : ${TODO}.`,
++        ],
++      },
++    ],
++  },
++  privacy: {
++    title: 'Politique de confidentialité',
++    sections: [
++      {
++        title: '1. Responsable du traitement',
++        paragraphs: [`Éditeur : ${TODO} (raison sociale, forme juridique, adresse). Contact données personnelles : ${TODO} (adresse e-mail dédiée).`],
++      },
++      {
++        title: '2. Données collectées',
++        paragraphs: [
++          'Compte : nom, adresse e-mail, ville, téléphone (facultatif), mot de passe (conservé uniquement sous forme hachée) ou identifiant Google si vous utilisez la connexion Google.',
++          'Avocats : numéro d’inscription au Barreau, cabinet, adresse du cabinet, référence du justificatif, spécialités, tarif, présentation.',
++          'Usage : questions et réponses du forum, avis, rendez-vous (notes et lien de visio), dossiers et documents que vous déposez, journal de sécurité (actions sensibles, connexions échouées).',
++        ],
++      },
++      {
++        title: '3. Finalités',
++        paragraphs: [
++          'Fournir le service (compte, annuaire, forum, rendez-vous, dossiers), vérifier les avocats, assurer la sécurité et la modération, et respecter nos obligations légales.',
++        ],
++      },
++      {
++        title: '4. Qui voit quoi',
++        paragraphs: [
++          'Les questions publiques et leurs réponses, ainsi que les fiches d’avocats vérifiés et les avis, sont visibles publiquement. Le contenu d’une question privée et son contexte confidentiel sont visibles de l’auteur et des avocats vérifiés. Les documents que vous partagez ne sont visibles que de l’avocat désigné.',
++          'Les administrateurs de Juridixe accèdent aux informations nécessaires à la vérification des avocats, à la modération et à la sécurité.',
++        ],
++      },
++      {
++        title: '5. Sécurité',
++        paragraphs: [
++          'Certaines données sont chiffrées au repos (AES-256-GCM) : téléphone, adresse du cabinet, référence du justificatif, contexte confidentiel, notes et liens de rendez-vous, résumés et notes de dossiers, titres et contenus de documents. Le titre et le texte des questions et réponses du forum, ainsi que les avis, ne sont pas chiffrés car ils sont destinés à être lus.',
++          'Aucune sécurité n’est absolue : ne publiez pas d’informations dont la divulgation vous causerait un préjudice grave.',
++        ],
++      },
++      {
++        title: '6. Prestataires et transferts',
++        paragraphs: [
++          'La connexion Google repose sur les services Google/Firebase, qui peuvent traiter des données hors de Côte d’Ivoire. Hébergeur : ' + TODO + '.',
++        ],
++      },
++      {
++        title: '7. Durée de conservation',
++        paragraphs: [`${TODO} (durées par catégorie de données, à définir avec un conseil juridique).`],
++      },
++      {
++        title: '8. Vos droits',
++        paragraphs: [
++          `Vous pouvez demander l’accès, la rectification ou la suppression de vos données en écrivant au contact ci-dessus. Autorité de contrôle et démarches de déclaration éventuelles : ${TODO} (à vérifier auprès d’un juriste).`,
++        ],
++      },
++    ],
++  },
++  notice: {
++    title: 'Mentions légales',
++    sections: [
++      {
++        title: 'Éditeur du site',
++        paragraphs: [
++          `Raison sociale : ${TODO} (DayaTech ou autre entité réelle)`,
++          `Forme juridique, capital, RCCM / numéro d’immatriculation : ${TODO}`,
++          `Adresse du siège : ${TODO}`,
++          `Téléphone et e-mail : ${TODO}`,
++          `Directeur de la publication : ${TODO}`,
++        ],
++      },
++      {
++        title: 'Hébergement',
++        paragraphs: [`Hébergeur : ${TODO} (nom et adresse)`],
++      },
++      {
++        title: 'Statut de la plateforme',
++        paragraphs: [
++          'Juridixe est un service de mise en relation. Elle n’exerce pas la profession d’avocat et ne fournit pas de conseil juridique.',
++        ],
++      },
++    ],
++  },
++};
++
++export function LegalPage({ doc, navigate }: LegalPageProps) {
++  const content = DOCS[doc];
++  return (
++    <div className="max-w-3xl mx-auto px-4 sm:px-8 py-10 flex flex-col gap-6">
++      <button
++        type="button"
++        onClick={() => navigate({ page: 'home' })}
++        className="inline-flex items-center gap-2 text-sm text-primary hover:underline self-start cursor-pointer"
++      >
++        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
++        Retour à l’accueil
++      </button>
++
++      <h1 className="font-display text-3xl text-on-surface">{content.title}</h1>
++
++      <p className="text-xs text-on-surface-variant border border-outline-variant rounded p-3">
++        Version provisoire : les mentions « {TODO} » doivent être renseignées et ce texte relu par un juriste avant
++        l’ouverture publique du service.
++      </p>
++
++      {content.sections.map((s) => (
++        <section key={s.title} className="flex flex-col gap-2">
++          <h2 className="text-lg font-bold text-on-surface">{s.title}</h2>
++          {s.paragraphs.map((p, i) => (
++            <p key={i} className="text-sm text-on-surface-variant leading-relaxed">
++              {p}
++            </p>
++          ))}
++        </section>
++      ))}
++    </div>
++  );
++}
+diff -ruN -x node_modules -x dist -x data -x bun.lock jx2_before/src/server/db.ts jx2/src/server/db.ts
+--- jx2_before/src/server/db.ts	2026-11-28 23:38:43.076285110 +0000
++++ jx2/src/server/db.ts	2026-11-28 23:38:59.809991163 +0000
+@@ -46,6 +46,9 @@
+   if (!colNames.has('google_sub')) {
+     db.exec('ALTER TABLE users ADD COLUMN google_sub TEXT;');
+   }
++  if (!colNames.has('terms_accepted_at')) {
++    db.exec('ALTER TABLE users ADD COLUMN terms_accepted_at TEXT;');
++  }
+   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;');
+ 
+   db.exec(`
+@@ -178,6 +181,18 @@
+       FOREIGN KEY (client_id) REFERENCES users(id) ON DELETE CASCADE
+     );
+ 
++    CREATE TABLE IF NOT EXISTS question_reports (
++      id TEXT PRIMARY KEY,
++      question_id TEXT NOT NULL,
++      reporter_id TEXT NOT NULL,
++      reason TEXT NOT NULL,
++      details TEXT,
++      created_at TEXT NOT NULL,
++      UNIQUE (question_id, reporter_id),
++      FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE,
++      FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE CASCADE
++    );
++
+     CREATE TABLE IF NOT EXISTS revoked_tokens (
+       jti TEXT PRIMARY KEY,
+       expires_at INTEGER NOT NULL
+diff -ruN -x node_modules -x dist -x data -x bun.lock jx2_before/src/server/routes.ts jx2/src/server/routes.ts
+--- jx2_before/src/server/routes.ts	2026-11-28 23:38:43.077062408 +0000
++++ jx2/src/server/routes.ts	2026-11-28 23:39:15.757136690 +0000
+@@ -205,6 +205,7 @@
+   password: z.string().min(8).max(128),
+   city: z.string().trim().min(2).max(80).default('Abidjan'),
+   phone: z.string().trim().max(40).optional(),
++  acceptTerms: z.literal(true, { error: 'Vous devez accepter les conditions d’utilisation et la politique de confidentialité.' }),
+   lawyerDetails: z
+     .object({
+       barNumber: z.string().trim().min(3).max(60),
+@@ -223,7 +224,12 @@
+ apiRouter.post('/auth/register', authLimiter, async (req: Request, res: Response) => {
+   const parsed = registerSchema.safeParse(req.body);
+   if (!parsed.success) {
+-    res.status(400).json({ error: 'Veuillez vérifier tous les champs obligatoires du formulaire.' });
++    const termsIssue = parsed.error.issues.some((i) => i.path[0] === 'acceptTerms');
++    res.status(400).json({
++      error: termsIssue
++        ? 'Vous devez accepter les conditions d’utilisation et la politique de confidentialité.'
++        : 'Veuillez vérifier tous les champs obligatoires du formulaire.',
++    });
+     return;
+   }
+ 
+@@ -259,9 +265,9 @@
+ 
+   const tx = db.transaction(() => {
+     db.prepare(
+-      `INSERT INTO users (id, email, password_hash, full_name, role, city, phone_enc, is_active, created_at)
+-       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`
+-    ).run(userId, normalizedEmail, passwordHash, data.fullName, data.role, data.city, phoneEnc, now);
++      `INSERT INTO users (id, email, password_hash, full_name, role, city, phone_enc, is_active, created_at, terms_accepted_at)
++       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
++    ).run(userId, normalizedEmail, passwordHash, data.fullName, data.role, data.city, phoneEnc, now, now);
+ 
+     if (data.role === 'lawyer' && data.lawyerDetails) {
+       lawyerProfileId = crypto.randomUUID();
+@@ -438,6 +444,7 @@
+ const googleAuthSchema = z.object({
+   idToken: z.string().min(20).max(8192),
+   city: z.string().trim().min(2).max(80).optional(),
++  acceptTerms: z.boolean().optional(),
+ });
+ 
+ apiRouter.post('/auth/google', authLimiter, async (req: Request, res: Response) => {
+@@ -511,11 +518,23 @@
+         ? byEmail.auth_provider
+         : `${byEmail.auth_provider},google`;
+ 
+-      db.prepare('UPDATE users SET google_sub = ?, auth_provider = ? WHERE id = ?').run(
+-        identity.googleSub,
+-        nextProvider,
+-        byEmail.id
+-      );
++      // Sécurité (anti pré-détournement) : l'inscription par mot de passe ne vérifie pas l'e-mail.
++      // Au rattachement Google, l'ancien mot de passe est donc invalidé : seule la personne
++      // qui contrôle réellement l'adresse (preuve Google) garde l'accès.
++      const hadPassword = !byEmail.auth_provider.split(',').includes('google') && !byEmail.google_sub;
++      db.prepare(
++        "UPDATE users SET google_sub = ?, auth_provider = ?, password_hash = '!oauth:google' WHERE id = ?"
++      ).run(identity.googleSub, nextProvider, byEmail.id);
++      if (hadPassword) {
++        recordAuditLog({
++          actorId: byEmail.id,
++          actorRole: byEmail.role,
++          action: 'GOOGLE_LINKED_PASSWORD_INVALIDATED',
++          resource: '/api/auth/google',
++          outcome: 'SUCCESS',
++          detail: 'Compte existant rattaché à Google : ancien mot de passe invalidé',
++        });
++      }
+ 
+       return {
+         errorStatus: null,
+@@ -525,11 +544,20 @@
+       };
+     }
+ 
++    if (parsed.data.acceptTerms !== true) {
++      return {
++        errorStatus: 400 as const,
++        error:
++          'Aucun compte n’existe pour cette adresse. Pour en créer un avec Google, ouvrez « Créer un compte » et acceptez les conditions d’utilisation.',
++        user: null,
++      };
++    }
++
+     const newUserId = crypto.randomUUID();
+     db.prepare(
+-      `INSERT INTO users (id, email, password_hash, full_name, role, city, auth_provider, google_sub, is_active, created_at)
+-       VALUES (?, ?, '!oauth:google', ?, 'citizen', ?, 'google', ?, 1, ?)`
+-    ).run(newUserId, identity.email, identity.fullName, requestedCity, identity.googleSub, now);
++      `INSERT INTO users (id, email, password_hash, full_name, role, city, auth_provider, google_sub, is_active, created_at, terms_accepted_at)
++       VALUES (?, ?, '!oauth:google', ?, 'citizen', ?, 'google', ?, 1, ?, ?)`
++    ).run(newUserId, identity.email, identity.fullName, requestedCity, identity.googleSub, now, now);
+ 
+     return {
+       errorStatus: null,
+@@ -1022,6 +1050,8 @@
+      ORDER BY a.created_at ASC`
+   );
+ 
++  const reportCountStmt = db.prepare('SELECT COUNT(*) AS c FROM question_reports WHERE question_id = ?');
++
+   let result = visibleRows.map((q) => {
+     const canViewConfidential =
+       Boolean(user) && (user!.id === q.author_id || (user!.role === 'lawyer' && user!.lawyerVerified));
+@@ -1043,6 +1073,10 @@
+       city: q.city,
+       title: q.title,
+       body: q.body,
++      reportsCount:
++        user?.role === 'admin'
++          ? (reportCountStmt.get(q.id) as { c: number }).c
++          : undefined,
+       hasConfidentialContext: Boolean(q.confidential_context_enc),
+       confidentialContext: canViewConfidential ? decryptAES256(q.confidential_context_enc) : null,
+       isAnonymous: q.is_anonymous === 1,
+@@ -1178,6 +1212,77 @@
+   }
+ );
+ 
++const reportQuestionSchema = z.object({
++  reason: z.enum(['donnees_personnelles', 'contenu_illicite', 'diffamation', 'spam', 'autre']),
++  details: z.string().trim().max(500).optional(),
++});
++
++apiRouter.post('/questions/:id/report', authenticateJWT, (req: Request, res: Response) => {
++  const parsed = reportQuestionSchema.safeParse(req.body);
++  if (!parsed.success) {
++    res.status(400).json({ error: 'Motif de signalement invalide.' });
++    return;
++  }
++  const question = db.prepare('SELECT id, author_id FROM questions WHERE id = ?').get(req.params.id) as
++    | { id: string; author_id: string }
++    | undefined;
++  if (!question) {
++    res.status(404).json({ error: 'Question introuvable.' });
++    return;
++  }
++  if (question.author_id === req.user!.id) {
++    res.status(400).json({ error: 'Vous ne pouvez pas signaler votre propre question (vous pouvez la supprimer).' });
++    return;
++  }
++  const inserted = db
++    .prepare(
++      `INSERT OR IGNORE INTO question_reports (id, question_id, reporter_id, reason, details, created_at)
++       VALUES (?, ?, ?, ?, ?, ?)`
++    )
++    .run(crypto.randomUUID(), question.id, req.user!.id, parsed.data.reason, parsed.data.details ?? null, new Date().toISOString());
++  if (inserted.changes > 0) {
++    recordAuditLog({
++      actorId: req.user!.id,
++      actorRole: req.user!.role,
++      action: 'QUESTION_REPORTED',
++      resource: `/api/questions/${question.id}`,
++      outcome: 'SUCCESS',
++      detail: `Motif: ${parsed.data.reason}`,
++    });
++  }
++  res.json({ ok: true });
++});
++
++apiRouter.delete('/questions/:id', authenticateJWT, (req: Request, res: Response) => {
++  const question = db.prepare('SELECT id, author_id FROM questions WHERE id = ?').get(req.params.id) as
++    | { id: string; author_id: string }
++    | undefined;
++  if (!question) {
++    res.status(404).json({ error: 'Question introuvable.' });
++    return;
++  }
++  if (question.author_id !== req.user!.id) {
++    recordAuditLog({
++      actorId: req.user!.id,
++      actorRole: req.user!.role,
++      action: 'QUESTION_DELETE_DENIED',
++      resource: `/api/questions/${question.id}`,
++      outcome: 'DENIED',
++    });
++    res.status(403).json({ error: 'Seul l’auteur peut supprimer sa question.' });
++    return;
++  }
++  db.prepare('DELETE FROM questions WHERE id = ?').run(question.id);
++  recordAuditLog({
++    actorId: req.user!.id,
++    actorRole: req.user!.role,
++    action: 'QUESTION_DELETED_BY_AUTHOR',
++    resource: `/api/questions/${question.id}`,
++    outcome: 'SUCCESS',
++  });
++  res.json({ ok: true });
++});
++
+ // ============================================================================
+ // Strict Isolation: Appointments
+ // ============================================================================
+diff -ruN -x node_modules -x dist -x data -x bun.lock jx2_before/src/types/juridixe.ts jx2/src/types/juridixe.ts
+--- jx2_before/src/types/juridixe.ts	2026-11-28 23:38:43.077294617 +0000
++++ jx2/src/types/juridixe.ts	2026-11-28 23:39:51.418326548 +0000
+@@ -7,6 +7,7 @@
+   | { page: 'forum'; initialDomain?: string; initialSearch?: string }
+   | { page: 'lawyer-onboarding' }
+   | { page: 'auth'; initialMode?: 'login' | 'register' | 'claim-admin' }
++  | { page: 'legal'; doc: 'terms' | 'privacy' | 'notice' }
+   | { page: 'dashboard' };
+ 
+ export interface AuthUser {
+@@ -62,6 +63,7 @@
+   city: string;
+   title: string;
+   body: string;
++  reportsCount?: number;
+   hasConfidentialContext: boolean;
+   confidentialContext: string | null;
+   isAnonymous: boolean;

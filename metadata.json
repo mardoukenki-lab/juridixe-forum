@@ -1,0 +1,6 @@
+{
+  "name": "Juridixe — Plateforme juridique de Côte d'Ivoire",
+  "description": "Plateforme juridique reliant citoyens et avocats du Barreau de Côte d'Ivoire en toute confidentialité.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

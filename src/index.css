@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --color-accent: #B8860B;
+  --color-success: #14533C;
+  --color-warning: #9B6F00;
+  --color-primary: #022448;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #1E3A5F;
+  --color-on-primary-container: #D5E3FF;
+  --color-secondary: #7B5800;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #FFEFD7;
+  --color-on-secondary-container: #412D00;
+  --color-error: #BA1A1A;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FFDAD6;
+  --color-on-error-container: #93000A;
+  --color-surface: #F8F9FB;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #F2F4F6;
+  --color-surface-container: #EDEEF0;
+  --color-surface-container-high: #E7E8EA;
+  --color-on-surface: #191C1E;
+  --color-on-surface-variant: #43474E;
+  --color-outline: #74777F;
+  --color-outline-variant: #C4C6CF;
+
+  --font-display: "Instrument Serif", Georgia, serif;
+  --font-headline: "DM Sans", system-ui, sans-serif;
+  --font-body: "DM Sans", system-ui, sans-serif;
+  --font-label: "Space Mono", monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    font-family: var(--font-body);
+  }
+}
