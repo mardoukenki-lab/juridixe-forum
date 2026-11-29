@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Gavel, Search, ShieldCheck } from 'lucide-react';
+import DotGrid from '../components/DotGrid.tsx';
+import SplashCursor from '../components/SplashCursor.tsx';
 import { apiRequest } from '../lib/api.ts';
 import { formatFcfa, formatRelativeDateFr, getInitials, LEGAL_DOMAINS } from '../lib/format.ts';
 import type { AppRoute, ForumQuestion, LawyerProfile, PlatformStats } from '../types/juridixe.ts';
@@ -59,8 +61,40 @@ export function HomePage({ navigate }: HomePageProps) {
   return (
     <div className="flex flex-col">
       {/* Asymmetric 7/5 Split Hero */}
-      <section className="border-b border-outline-variant bg-surface">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+      <section className="relative overflow-hidden border-b border-outline-variant bg-surface">
+        <div aria-hidden="true" className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+          <DotGrid
+            baseColor="#C4C6CF"
+            activeColor="#022448"
+            shape="circle"
+            dotSize={4}
+            gap={22}
+            proximity={140}
+            strength={1}
+            bounce={0.6}
+            tension={0.4}
+            returnDuration={0.8}
+            shockRadius={320}
+            shockStrength={5}
+            swell={0.8}
+            stretch={0.5}
+            glow={0.35}
+            fade={0.25}
+            opacity={0.42}
+            intro={true}
+            clickShock={false}
+          />
+        </div>
+        <SplashCursor
+          rainbow
+          size={1}
+          force={1}
+          swirl={3}
+          trail={1}
+          clickSplash
+          contained
+        />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-8 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
           {/* Left Column (7 cols) */}
           <div className="lg:col-span-7 flex flex-col justify-between gap-6">
             <div className="flex flex-col gap-5">
@@ -471,8 +505,32 @@ export function HomePage({ navigate }: HomePageProps) {
           </div>
 
           {/* Right: Vous êtes avocat ? */}
-          <div className="lg:col-span-5 bg-primary text-on-primary rounded p-8 flex flex-col justify-between gap-6 border border-primary">
-            <div className="flex flex-col gap-3">
+          <div className="lg:col-span-5 relative overflow-hidden bg-primary text-on-primary rounded p-8 flex flex-col justify-between gap-6 border border-primary">
+            <div aria-hidden="true" className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+              <DotGrid
+                baseColor="#2A4D7A"
+                activeColor="#ffffff"
+                shape="circle"
+                dotSize={5}
+                gap={18}
+                proximity={140}
+                strength={1}
+                bounce={0.6}
+                tension={0.4}
+                returnDuration={0.8}
+                shockRadius={320}
+                shockStrength={5}
+                swell={0.8}
+                stretch={0.5}
+                glow={0.5}
+                fade={0.15}
+                opacity={0.55}
+                intro={true}
+                clickShock={false}
+              />
+            </div>
+
+            <div className="relative z-10 flex flex-col gap-3">
               <span className="font-label text-xs text-on-primary-container">Espace professionnel</span>
               <h2 className="font-display text-3xl sm:text-4xl text-on-primary text-balance">
                 Vous êtes avocat ?
@@ -482,7 +540,7 @@ export function HomePage({ navigate }: HomePageProps) {
               </p>
             </div>
 
-            <div className="flex flex-col gap-3 pt-4">
+            <div className="relative z-10 flex flex-col gap-3 pt-4">
               <button
                 type="button"
                 onClick={() => navigate({ page: 'lawyer-onboarding' })}
