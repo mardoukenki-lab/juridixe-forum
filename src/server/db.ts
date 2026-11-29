@@ -1,6 +1,6 @@
-import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'juridixe.db');
@@ -9,7 +9,68 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
 }
 
-export const db = new Database(DB_PATH);
+const rawDb = new DatabaseSync(DB_PATH, { timeout: 5000 });
+
+type SqlParam = SQLInputValue | undefined;
+
+function normalizeParams(params: SqlParam[]): SQLInputValue[] {
+  return params.map((value) => (value === undefined ? null : value));
+}
+
+export interface PreparedStatement {
+  get: (...params: SqlParam[]) => any;
+  all: (...params: SqlParam[]) => any[];
+  run: (...params: SqlParam[]) => { changes: number | bigint; lastInsertRowid: number | bigint };
+}
+
+let txDepth = 0;
+
+export const db = {
+  exec(sql: string): void {
+    rawDb.exec(sql);
+  },
+
+  pragma(statement: string): void {
+    rawDb.exec(`PRAGMA ${statement};`);
+  },
+
+  prepare(sql: string): PreparedStatement {
+    const stmt = rawDb.prepare(sql);
+    return {
+      get(...params: SqlParam[]) {
+        return stmt.get(...normalizeParams(params));
+      },
+      all(...params: SqlParam[]) {
+        return stmt.all(...normalizeParams(params));
+      },
+      run(...params: SqlParam[]) {
+        return stmt.run(...normalizeParams(params));
+      },
+    };
+  },
+
+  transaction<TArgs extends unknown[], TResult>(fn: (...args: TArgs) => TResult): (...args: TArgs) => TResult {
+    return (...args: TArgs): TResult => {
+      const savepoint = txDepth > 0 ? `sp_${txDepth}` : null;
+      txDepth += 1;
+      rawDb.exec(savepoint ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE');
+      try {
+        const result = fn(...args);
+        rawDb.exec(savepoint ? `RELEASE SAVEPOINT ${savepoint}` : 'COMMIT');
+        return result;
+      } catch (err) {
+        try {
+          rawDb.exec(savepoint ? `ROLLBACK TO SAVEPOINT ${savepoint}` : 'ROLLBACK');
+        } catch {
+          // Ignore rollback error if transaction was already aborted by SQLite
+        }
+        throw err;
+      } finally {
+        txDepth -= 1;
+      }
+    };
+  },
+};
 
 // Secure, high-reliability SQLite configuration
 db.pragma('journal_mode = WAL');
